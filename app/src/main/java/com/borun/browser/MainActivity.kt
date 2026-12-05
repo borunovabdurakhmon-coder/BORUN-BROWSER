@@ -1,6 +1,7 @@
 package com.borun.browser
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -66,7 +67,22 @@ class MainActivity : Activity() {
         brandRow.addView(browser)
         val spacer = View(this)
         brandRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        brandRow.addView(label("●", 12f, Color.rgb(22, 163, 74), true))
+        val avatar = TextView(this).apply {
+            text = "B"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            background = rounded(blue, 50)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Профиль BORUN")
+                    .setMessage("Добро пожаловать в BORUN BROWSER!")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+        brandRow.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(brandRow)
 
         val addressRow = LinearLayout(this).apply {
@@ -214,7 +230,7 @@ class MainActivity : Activity() {
             <div class="hint">Введи запрос или адрес сайта в строку сверху</div>
             <div style="margin-top:24px"><a class="chip" href="https://www.google.com">Google</a>
             <a class="chip" href="https://www.wikipedia.org">Wikipedia</a>
-            <a class="chip" href="https://www.youtube.com">YouTube</a></div>
+            <a class="chip" href="https://www.youtube.com">YouTube</a>\n            <a class="chip" href="https://www.wildberries.ru">Wildberries</a></div>
             </div></body></html>
         """
     }
