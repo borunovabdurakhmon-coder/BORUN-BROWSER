@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         }
         addressBar = EditText(this).apply {
             hint = "Поиск или адрес сайта"
-            singleLine = true
+            setSingleLine(true)
             textSize = 15f
             setTextColor(ink)
             setHintTextColor(Color.GRAY)
