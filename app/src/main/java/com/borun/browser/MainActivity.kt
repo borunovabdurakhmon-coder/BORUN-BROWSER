@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(48, 112, 235)
     private val page = Color.rgb(246, 248, 252)
     private val ink = Color.rgb(30, 41, 59)
+    private val prefs by lazy { getSharedPreferences("borun_browser", MODE_PRIVATE) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -61,10 +62,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(10))
         }
-        val brand = label("BORUN", 22f, navy, true)
-        val browser = label(" BROWSER", 13f, blue, true)
-        brandRow.addView(brand)
-        brandRow.addView(browser)
+        brandRow.addView(label("BORUN", 22f, navy, true))
+        brandRow.addView(label(" BROWSER", 13f, blue, true))
         val spacer = View(this)
         brandRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
         val avatar = TextView(this).apply {
@@ -74,13 +73,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             background = rounded(blue, 50)
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Профиль BORUN")
-                    .setMessage("Добро пожаловать в BORUN BROWSER!")
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
+            setOnClickListener { showSettings() }
         }
         brandRow.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(brandRow)
@@ -117,9 +110,9 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(8))
+            setPadding(0, dp(10), 0, dp(5))
         }
-        fun addControl(title: String, action: () -> Unit) {
+        fun addControl(parent: LinearLayout, title: String, action: () -> Unit) {
             val button = TextView(this).apply {
                 text = title
                 textSize = 12f
@@ -130,13 +123,22 @@ class MainActivity : Activity() {
             }
             val params = LinearLayout.LayoutParams(0, dp(42), 1f)
             params.marginEnd = dp(5)
-            controls.addView(button, params)
+            parent.addView(button, params)
         }
-        addControl("‹ Назад") { if (webView.canGoBack()) webView.goBack() }
-        addControl("Вперёд ›") { if (webView.canGoForward()) webView.goForward() }
-        addControl("↻ Обновить") { webView.reload() }
-        addControl("⌂ Домой") { showHome() }
+        addControl(controls, "‹ Назад") { if (webView.canGoBack()) webView.goBack() }
+        addControl(controls, "Вперёд ›") { if (webView.canGoForward()) webView.goForward() }
+        addControl(controls, "↻ Обновить") { webView.reload() }
+        addControl(controls, "⌂ Домой") { showHome() }
         root.addView(controls)
+
+        val extraControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        addControl(extraControls, "История") { showHistory() }
+        addControl(extraControls, "Настройки") { showSettings() }
+        root.addView(extraControls)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -161,7 +163,10 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (url != HOME_URL) addressBar.setText(url ?: "")
+                if (url != HOME_URL && !url.isNullOrBlank()) {
+                    addressBar.setText(url)
+                    addToHistory(url)
+                }
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -182,6 +187,72 @@ class MainActivity : Activity() {
             } else false
         }
         showHome()
+    }
+
+    private fun addToHistory(url: String) {
+        val history = prefs.getString("history", "")!!
+            .split("\n").filter { it.isNotBlank() }.toMutableList()
+        if (history.lastOrNull() != url) history.add(url)
+        prefs.edit().putString("history", history.takeLast(100).joinToString("\n")).apply()
+    }
+
+    private fun showHistory() {
+        val history = prefs.getString("history", "")!!
+            .split("\n").filter { it.isNotBlank() }.asReversed()
+        if (history.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("История")
+                .setMessage("Пока здесь нет посещённых страниц.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val items = history.map { android.net.Uri.parse(it).host ?: it }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("История просмотров")
+            .setItems(items) { _, which ->
+                val selectedUrl = history[which]
+                addressBar.setText(selectedUrl)
+                webView.loadUrl(selectedUrl)
+            }
+            .setNeutralButton("Очистить") { _, _ ->
+                prefs.edit().remove("history").apply()
+                AlertDialog.Builder(this)
+                    .setMessage("История очищена.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun showSettings() {
+        val input = EditText(this).apply {
+            setText(prefs.getString("account_name", "Пользователь BORUN"))
+            hint = "Имя профиля"
+            setSingleLine(true)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("Имя профиля", 13f, ink, true))
+            addView(input)
+            addView(label("Профиль хранится только на этом телефоне. Онлайн-вход пока не подключён.", 12f, Color.GRAY))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Настройки аккаунта")
+            .setView(container)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = input.text.toString().trim().ifBlank { "Пользователь BORUN" }
+                prefs.edit().putString("account_name", name).apply()
+                AlertDialog.Builder(this)
+                    .setMessage("Имя профиля сохранено: $name")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun showHome() {
@@ -230,7 +301,8 @@ class MainActivity : Activity() {
             <div class="hint">Введи запрос или адрес сайта в строку сверху</div>
             <div style="margin-top:24px"><a class="chip" href="https://www.google.com">Google</a>
             <a class="chip" href="https://www.wikipedia.org">Wikipedia</a>
-            <a class="chip" href="https://www.youtube.com">YouTube</a>\n            <a class="chip" href="https://www.wildberries.ru">Wildberries</a></div>
+            <a class="chip" href="https://www.youtube.com">YouTube</a>
+            <a class="chip" href="https://www.wildberries.ru">Wildberries</a></div>
             </div></body></html>
         """
     }
