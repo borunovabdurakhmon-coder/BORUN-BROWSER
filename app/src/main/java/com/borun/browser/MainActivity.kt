@@ -2,58 +2,70 @@ package com.borun.browser
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var addressBar: EditText
     private lateinit var progressBar: ProgressBar
-
+    private lateinit var root: LinearLayout
+    private lateinit var addressRow: LinearLayout
+    private val prefs by lazy { getSharedPreferences("borun_browser", MODE_PRIVATE) }
     private val navy = Color.rgb(17, 30, 48)
     private val blue = Color.rgb(48, 112, 235)
-    private val page = Color.rgb(246, 248, 252)
     private val ink = Color.rgb(30, 41, 59)
-    private val prefs by lazy { getSharedPreferences("borun_browser", MODE_PRIVATE) }
+    private val light = Color.rgb(246, 248, 252)
+    private val dark = Color.rgb(20, 27, 39)
+    private val isDark get() = prefs.getBoolean("dark_mode", false)
+    private val tabs = mutableListOf(HOME_URL)
+    private var activeTab = 0
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, radius: Int = 16): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
-        }
-
-    private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, radius: Int = 16) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(this).apply {
             this.text = text
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
+    private val textColor get() = if (isDark) Color.WHITE else ink
+    private val surfaceColor get() = if (isDark) Color.rgb(37, 47, 64) else Color.WHITE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = navy
-        window.navigationBarColor = Color.BLACK
+        buildScreen()
+    }
 
-        val root = LinearLayout(this).apply {
+    private fun buildScreen() {
+        window.statusBarColor = if (isDark) dark else navy
+        window.navigationBarColor = Color.BLACK
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(page)
+            setBackgroundColor(if (isDark) dark else light)
             setPadding(dp(16), dp(12), dp(16), 0)
         }
 
@@ -62,10 +74,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(10))
         }
-        brandRow.addView(label("BORUN", 22f, navy, true))
+        brandRow.addView(label("BORUN", 22f, textColor, true))
         brandRow.addView(label(" BROWSER", 13f, blue, true))
-        val spacer = View(this)
-        brandRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        brandRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val avatar = TextView(this).apply {
             text = "B"
             textSize = 17f
@@ -78,10 +89,10 @@ class MainActivity : Activity() {
         brandRow.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(brandRow)
 
-        val addressRow = LinearLayout(this).apply {
+        addressRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.WHITE, 18)
+            background = rounded(surfaceColor, 18)
             setPadding(dp(12), 0, dp(5), 0)
             elevation = dp(2).toFloat()
         }
@@ -89,141 +100,231 @@ class MainActivity : Activity() {
             hint = "Поиск или адрес сайта"
             setSingleLine(true)
             textSize = 15f
-            setTextColor(ink)
+            setTextColor(textColor)
             setHintTextColor(Color.GRAY)
             setBackgroundColor(Color.TRANSPARENT)
             imeOptions = EditorInfo.IME_ACTION_GO
             setPadding(dp(4), 0, dp(4), 0)
         }
         addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(52), 1f))
-        val goButton = Button(this).apply {
-            text = "GO"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            background = rounded(blue, 14)
-            isAllCaps = false
-            setOnClickListener { openAddress() }
-        }
-        addressRow.addView(goButton, LinearLayout.LayoutParams(dp(58), dp(42)))
+        addressRow.addView(smallButton("GO", true) { openAddress() }, LinearLayout.LayoutParams(dp(58), dp(42)))
         root.addView(addressRow)
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(5))
-        }
-        fun addControl(parent: LinearLayout, title: String, action: () -> Unit) {
-            val button = TextView(this).apply {
-                text = title
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(ink)
-                background = rounded(Color.WHITE, 13)
-                setOnClickListener { action() }
-            }
-            val params = LinearLayout.LayoutParams(0, dp(42), 1f)
-            params.marginEnd = dp(5)
-            parent.addView(button, params)
-        }
-        addControl(controls, "‹ Назад") { if (webView.canGoBack()) webView.goBack() }
-        addControl(controls, "Вперёд ›") { if (webView.canGoForward()) webView.goForward() }
-        addControl(controls, "↻ Обновить") { webView.reload() }
-        addControl(controls, "⌂ Домой") { showHome() }
-        root.addView(controls)
+        val row1 = newButtonRow()
+        addControl(row1, "‹ Назад") { if (webView.canGoBack()) webView.goBack() }
+        addControl(row1, "Вперёд ›") { if (webView.canGoForward()) webView.goForward() }
+        addControl(row1, "↻ Обновить") { webView.reload() }
+        addControl(row1, "⌂ Домой") { showHome() }
+        root.addView(row1)
 
-        val extraControls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
-        }
-        addControl(extraControls, "История") { showHistory() }
-        addControl(extraControls, "Настройки") { showSettings() }
-        root.addView(extraControls)
+        val row2 = newButtonRow()
+        addControl(row2, "История") { showHistory() }
+        addControl(row2, "Избранное") { showBookmarks() }
+        addControl(row2, "Вкладки ${tabs.size}") { showTabs() }
+        addControl(row2, "Загрузки") { showDownloads() }
+        root.addView(row2)
+
+        val row3 = newButtonRow()
+        addControl(row3, "Настройки") { showSettings() }
+        addControl(row3, "BORUN AI") { openAi() }
+        root.addView(row3)
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progressTintList = android.content.res.ColorStateList.valueOf(blue)
             visibility = View.GONE
         }
-        root.addView(progressBar, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(3)
-        ))
+        root.addView(progressBar, LinearLayout.LayoutParams(-1, dp(3)))
 
-        webView = WebView(this)
-        webView.setBackgroundColor(Color.WHITE)
-        webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true
-        webView.settings.allowFileAccess = false
-        webView.settings.allowContentAccess = false
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean = false
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                if (url != HOME_URL && !url.isNullOrBlank()) {
-                    addressBar.setText(url)
-                    addToHistory(url)
+        webView = WebView(this).apply {
+            setBackgroundColor(if (isDark) dark else Color.WHITE)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = false
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (!url.isNullOrBlank()) {
+                        tabs[activeTab] = url
+                        if (url != HOME_URL) {
+                            addressBar.setText(url)
+                            addToHistory(url)
+                        }
+                    }
                 }
             }
-        }
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progressBar.progress = newProgress
-                progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progressBar.progress = newProgress
+                    progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
             }
+            setDownloadListener(DownloadListener { url, _, _, mimeType, _ ->
+                try {
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setMimeType(mimeType)
+                        .addRequestHeader("User-Agent", settings.userAgentString)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                            "BORUN_" + (Uri.parse(url).lastPathSegment ?: "download").replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                    (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    Toast.makeText(this@MainActivity, "Загрузка началась", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Не удалось начать загрузку", Toast.LENGTH_SHORT).show()
+                }
+            })
         }
-        root.addView(webView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-
         addressBar.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH) {
                 openAddress()
                 true
             } else false
         }
-        showHome()
+        loadCurrentTab()
     }
 
+    private fun newButtonRow() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(0, dp(8), 0, dp(2))
+    }
+
+    private fun smallButton(title: String, primary: Boolean = false, action: () -> Unit) =
+        TextView(this).apply {
+            text = title
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(if (primary) Color.WHITE else textColor)
+            background = rounded(if (primary) blue else surfaceColor, 13)
+            setOnClickListener { action() }
+        }
+
+    private fun addControl(parent: LinearLayout, title: String, action: () -> Unit) {
+        val params = LinearLayout.LayoutParams(0, dp(40), 1f)
+        params.marginEnd = dp(5)
+        parent.addView(smallButton(title, action = action), params)
+    }
+
+    private fun openAddress() {
+        val input = addressBar.text.toString().trim()
+        if (input.isEmpty()) return
+        val url = when {
+            input.startsWith("https://") || input.startsWith("http://") -> input
+            input.contains(".") && !input.contains(" ") -> "https://$input"
+            else -> "https://www.google.com/search?q=" + Uri.encode(input)
+        }
+        webView.loadUrl(url)
+    }
+
+    private fun showHome() {
+        addressBar.setText("")
+        addressBar.hint = "Поиск или адрес сайта"
+        webView.loadDataWithBaseURL(HOME_URL, homeHtml(), "text/html", "UTF-8", null)
+    }
+
+    private fun homeHtml() = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        *{box-sizing:border-box}body{margin:0;padding:28px 20px;font-family:Arial,sans-serif;background:${if (isDark) "#141b27" else "#f6f8fc"};color:${if (isDark) "#ffffff" else "#1e293b"}}
+        .wrap{max-width:620px;margin:9vh auto 0;text-align:center}.mark{font-size:38px;font-weight:800;letter-spacing:1px;color:${if (isDark) "#ffffff" else "#111e30"}}
+        .mark span{color:#3070eb}.sub{color:#94a3b8;font-size:15px;margin:12px 0 30px}
+        .hint{margin-top:32px;color:#94a3b8;font-size:13px}.chip{display:inline-block;margin:5px;padding:11px 15px;border-radius:20px;background:${if (isDark) "#252f40" else "#ffffff"};color:${if (isDark) "#ffffff" else "#334155"};text-decoration:none;font-size:13px}
+        </style></head><body><div class="wrap"><div class="mark">BORUN <span>BROWSER</span></div>
+        <div class="sub">Простой и удобный браузер</div><div class="hint">Введи запрос или адрес сайта в строку сверху</div>
+        <div style="margin-top:24px"><a class="chip" href="https://www.google.com">Google</a>
+        <a class="chip" href="https://www.wikipedia.org">Wikipedia</a><a class="chip" href="https://www.youtube.com">YouTube</a>
+        <a class="chip" href="https://www.wildberries.ru">Wildberries</a><a class="chip" href="https://gemini.google.com">BORUN AI</a></div>
+        </div></body></html>
+    """
+
     private fun addToHistory(url: String) {
-        val history = prefs.getString("history", "")!!
-            .split("\n").filter { it.isNotBlank() }.toMutableList()
+        val history = prefs.getString("history", "")!!.split("\n").filter { it.isNotBlank() }.toMutableList()
         if (history.lastOrNull() != url) history.add(url)
         prefs.edit().putString("history", history.takeLast(100).joinToString("\n")).apply()
     }
 
     private fun showHistory() {
-        val history = prefs.getString("history", "")!!
-            .split("\n").filter { it.isNotBlank() }.asReversed()
-        if (history.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("История")
-                .setMessage("Пока здесь нет посещённых страниц.")
-                .setPositiveButton("OK", null)
-                .show()
-            return
+        val items = prefs.getString("history", "")!!.split("\n").filter { it.isNotBlank() }.asReversed()
+        showUrlList("История просмотров", items, true)
+    }
+
+    private fun showBookmarks() {
+        val items = prefs.getString("bookmarks", "")!!.split("\n").filter { it.isNotBlank() }
+        val builder = AlertDialog.Builder(this).setTitle("Избранное")
+        if (items.isEmpty()) builder.setMessage("Пока нет сохранённых сайтов.")
+        else builder.setItems(items.map { Uri.parse(it).host ?: it }.toTypedArray()) { _, which ->
+            webView.loadUrl(items[which])
         }
-        val items = history.map { android.net.Uri.parse(it).host ?: it }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("История просмотров")
-            .setItems(items) { _, which ->
-                val selectedUrl = history[which]
-                addressBar.setText(selectedUrl)
-                webView.loadUrl(selectedUrl)
-            }
-            .setNeutralButton("Очистить") { _, _ ->
-                prefs.edit().remove("history").apply()
-                AlertDialog.Builder(this)
-                    .setMessage("История очищена.")
-                    .setPositiveButton("OK", null)
-                    .show()
+        builder.setPositiveButton("Закрыть", null)
+            .setNeutralButton("Добавить текущий сайт") { _, _ ->
+                val url = webView.url
+                if (!url.isNullOrBlank() && url != HOME_URL) {
+                    prefs.edit().putString("bookmarks", (items + url).distinct().takeLast(100).joinToString("\n")).apply()
+                    Toast.makeText(this, "Сайт добавлен в избранное", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun showUrlList(title: String, urls: List<String>, allowClear: Boolean) {
+        val builder = AlertDialog.Builder(this).setTitle(title)
+        if (urls.isEmpty()) builder.setMessage("Список пока пуст.")
+        else builder.setItems(urls.map { Uri.parse(it).host ?: it }.toTypedArray()) { _, which ->
+            webView.loadUrl(urls[which])
+        }
+        builder.setNegativeButton("Закрыть", null)
+        if (allowClear && urls.isNotEmpty()) builder.setNeutralButton("Очистить") { _, _ ->
+            prefs.edit().remove("history").apply()
+            Toast.makeText(this, "История очищена", Toast.LENGTH_SHORT).show()
+        }
+        builder.show()
+    }
+
+    private fun showTabs() {
+        val names = tabs.mapIndexed { index, url ->
+            (if (index == activeTab) "✓ " else "") + (Uri.parse(url).host ?: "Новая вкладка")
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Вкладки (${tabs.size})")
+            .setItems(names) { _, which -> activeTab = which; loadCurrentTab() }
+            .setPositiveButton("Новая вкладка") { _, _ ->
+                tabs.add(HOME_URL)
+                activeTab = tabs.lastIndex
+                loadCurrentTab()
             }
             .setNegativeButton("Закрыть", null)
-            .show()
+            .setNeutralButton("Закрыть текущую") { _, _ ->
+                if (tabs.size > 1) {
+                    tabs.removeAt(activeTab)
+                    activeTab = (activeTab - 1).coerceAtLeast(0)
+                    loadCurrentTab()
+                } else { tabs[0] = HOME_URL; showHome() }
+            }.show()
+    }
+
+    private fun loadCurrentTab() {
+        val url = tabs[activeTab]
+        if (url == HOME_URL) showHome() else {
+            addressBar.setText(url)
+            webView.loadUrl(url)
+        }
+    }
+
+    private fun showDownloads() {
+        try {
+            startActivity(android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Открой папку Downloads на телефоне", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openAi() {
+        AlertDialog.Builder(this).setTitle("BORUN AI")
+            .setMessage("Откроется Gemini от Google. Для некоторых функций может потребоваться вход в аккаунт Google.")
+            .setPositiveButton("Открыть") { _, _ -> webView.loadUrl("https://gemini.google.com") }
+            .setNegativeButton("Отмена", null).show()
     }
 
     private fun showSettings() {
@@ -231,55 +332,26 @@ class MainActivity : Activity() {
             setText(prefs.getString("account_name", "Пользователь BORUN"))
             hint = "Имя профиля"
             setSingleLine(true)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(label("Имя профиля", 13f, ink, true))
-            addView(input)
-            addView(label("Профиль хранится только на этом телефоне. Онлайн-вход пока не подключён.", 12f, Color.GRAY))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Настройки аккаунта")
-            .setView(container)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val name = input.text.toString().trim().ifBlank { "Пользователь BORUN" }
-                prefs.edit().putString("account_name", name).apply()
-                AlertDialog.Builder(this)
-                    .setMessage("Имя профиля сохранено: $name")
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun showHome() {
-        addressBar.setText("")
-        addressBar.hint = "Поиск или адрес сайта"
-        webView.loadDataWithBaseURL(
-            HOME_URL, HOME_HTML, "text/html", "UTF-8", null
-        )
-    }
-
-    private fun openAddress() {
-        val input = addressBar.text.toString().trim()
-        if (input.isEmpty()) return
-        val looksLikeAddress = input.contains(".") && !input.contains(" ")
-        val url = when {
-            input.startsWith("https://") || input.startsWith("http://") -> input
-            looksLikeAddress -> "https://$input"
-            else -> "https://www.google.com/search?q=" + android.net.Uri.encode(input)
-        }
-        addressBar.hint = "Загрузка…"
-        webView.loadUrl(url)
+        val options = arrayOf("Сохранить имя", if (isDark) "Включить светлую тему" else "Включить тёмную тему")
+        AlertDialog.Builder(this).setTitle("Настройки аккаунта")
+            .setMessage("Имя профиля хранится только на этом телефоне. Онлайн-регистрация не подключена.")
+            .setView(input)
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    val name = input.text.toString().trim().ifBlank { "Пользователь BORUN" }
+                    prefs.edit().putString("account_name", name).apply()
+                    Toast.makeText(this, "Имя сохранено: $name", Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putBoolean("dark_mode", !isDark).apply()
+                    recreate()
+                }
+            }.setNegativeButton("Закрыть", null).show()
     }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
-        else super.onBackPressed()
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
@@ -287,23 +359,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object {
-        private const val HOME_URL = "https://borun.browser/"
-        private const val HOME_HTML = """
-            <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>
-            *{box-sizing:border-box}body{margin:0;padding:28px 20px;font-family:Arial,sans-serif;background:#f6f8fc;color:#1e293b}
-            .wrap{max-width:620px;margin:12vh auto 0;text-align:center}.mark{font-size:38px;font-weight:800;letter-spacing:1px;color:#111e30}
-            .mark span{color:#3070eb}.sub{color:#64748b;font-size:15px;margin:12px 0 30px}
-            .hint{margin-top:32px;color:#94a3b8;font-size:13px}.chip{display:inline-block;margin:5px;padding:10px 15px;border-radius:20px;background:white;color:#334155;text-decoration:none;font-size:13px}
-            </style></head><body><div class="wrap"><div class="mark">BORUN <span>BROWSER</span></div>
-            <div class="sub">Простой и удобный браузер</div>
-            <div class="hint">Введи запрос или адрес сайта в строку сверху</div>
-            <div style="margin-top:24px"><a class="chip" href="https://www.google.com">Google</a>
-            <a class="chip" href="https://www.wikipedia.org">Wikipedia</a>
-            <a class="chip" href="https://www.youtube.com">YouTube</a>
-            <a class="chip" href="https://www.wildberries.ru">Wildberries</a></div>
-            </div></body></html>
-        """
-    }
+    companion object { private const val HOME_URL = "https://borun.browser/" }
 }
