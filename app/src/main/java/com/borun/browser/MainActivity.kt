@@ -13,6 +13,7 @@ import android.os.Environment
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -130,6 +131,7 @@ class MainActivity : Activity() {
         root.addView(row3)
 
         val row4 = newButtonRow()
+        addControl(row4, "YouTube") { openYouTube() }
         addControl(row4, "TikTok") { openSocial("https://www.tiktok.com/") }
         addControl(row4, "VK Видео") { openSocial("https://vk.com/video") }
         root.addView(row4)
@@ -147,6 +149,9 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.mediaPlaybackRequiresUserGesture = false
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = false
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -323,6 +328,11 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             Toast.makeText(this, "Открой папку Downloads на телефоне", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun openYouTube() {
+        addressBar.setText("https://www.youtube.com/")
+        webView.loadUrl("https://www.youtube.com/")
     }
 
     private fun openSocial(url: String) {
