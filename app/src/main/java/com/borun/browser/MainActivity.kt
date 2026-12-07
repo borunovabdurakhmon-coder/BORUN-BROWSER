@@ -129,6 +129,11 @@ class MainActivity : Activity() {
         addControl(row3, "BORUN AI") { openAi() }
         root.addView(row3)
 
+        val row4 = newButtonRow()
+        addControl(row4, "TikTok") { openSocial("https://www.tiktok.com/") }
+        addControl(row4, "VK Видео") { openSocial("https://vk.com/video") }
+        root.addView(row4)
+
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progressTintList = android.content.res.ColorStateList.valueOf(blue)
@@ -237,7 +242,7 @@ class MainActivity : Activity() {
         <div class="sub">Простой и удобный браузер</div><div class="hint">Введи запрос или адрес сайта в строку сверху</div>
         <div style="margin-top:24px"><a class="chip" href="https://www.google.com">Google</a>
         <a class="chip" href="https://www.wikipedia.org">Wikipedia</a><a class="chip" href="https://www.youtube.com">YouTube</a>
-        <a class="chip" href="https://www.wildberries.ru">Wildberries</a><a class="chip" href="https://gemini.google.com">BORUN AI</a></div>
+        <a class="chip" href="https://www.wildberries.ru">Wildberries</a><a class="chip" href="https://www.tiktok.com/">TikTok</a><a class="chip" href="https://vk.com/video">VK Видео</a><a class="chip" href="https://gemini.google.com">BORUN AI</a></div>
         </div></body></html>
     """
 
@@ -318,6 +323,11 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             Toast.makeText(this, "Открой папку Downloads на телефоне", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun openSocial(url: String) {
+        addressBar.setText(url)
+        webView.loadUrl(url)
     }
 
     private fun openAi() {
